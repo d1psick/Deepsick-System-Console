@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>DeepSick System Console</title>
+    <style>
+        :root {
+            --bg: #050505;
+            --surface: #0f0f0f;
+            --border: #222;
+            --text: #eee;
+            --gray: #666;
+        }
+
+        /* ЛОАДЕР */
+        #loader {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            transition: opacity 1s ease-in-out;
+        }
+
+        .loader-content {
+            color: #fff;
+            font-family: 'Consolas', monospace;
+            font-size: 2.2rem;
+            letter-spacing: 12px;
+            text-transform: uppercase;
+            font-weight: bold;
+            opacity: 0;
+            animation: singlePulse 1.8s forwards ease-in-out;
+        }
+
+        @keyframes singlePulse {
+            0% { opacity: 0; transform: scale(0.98); }
+            50% { opacity: 1; transform: scale(1); }
+            100% { opacity: 0; transform: scale(0.98); }
+        }
+
+        .loader-hidden {
+            opacity: 0 !important;
+            pointer-events: none; /* Чтобы можно было кликать сквозь лоадер */
+        }
+
+        /* КОНТЕНТ */
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Consolas', 'Monaco', monospace;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        #main-wrapper {
+            width: 100%;
+            max-width: 800px;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: opacity 1.2s ease-out, transform 1.2s ease-out;
+            display: none; /* Скрыт до старта */
+        }
+
+        #main-wrapper.content-visible {
+            display: block; /* Появляется в потоке */
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .container { width: 100%; }
+        .field { margin-bottom: 20px; }
+        label { display: block; font-size: 10px; color: var(--gray); text-transform: uppercase; margin-bottom: 8px; letter-spacing: 2px; }
+        
+        input, textarea {
+            width: 100%; background: var(--surface); border: 1px solid var(--border);
+            color: var(--text); padding: 15px; box-sizing: border-box;
+            font-family: inherit; font-size: 14px; outline: none;
+        }
+        
+        textarea { resize: vertical; min-height: 100px; }
+        
+        button#send {
+            background: #eee; color: #000; border: none;
+            padding: 18px; cursor: pointer; font-weight: bold;
+            text-transform: uppercase; width: 100%; font-family: inherit;
+            margin-top: 10px; transition: 0.2s;
+        }
+        
+        button#send:hover { background: #fff; box-shadow: 0 0 20px rgba(255,255,255,0.1); }
+
+        #output { margin-top: 30px; border-top: 1px solid var(--border); padding-top: 25px; }
+
+        .message-block {
+            opacity: 0; transform: translateY(10px);
+            transition: all 0.6s ease; margin-bottom: 30px;
+        }
+        .message-block.show { opacity: 1; transform: translateY(0); }
+
+        .user-tag { color: var(--gray); font-size: 10px; margin-bottom: 10px; text-transform: uppercase; }
+        .code-box { background: #000; border: 1px solid #333; margin: 15px 0; }
+        .code-header { background: #111; padding: 8px; display: flex; justify-content: space-between; border-bottom: 1px solid #333; font-size: 10px; }
+        .copy-btn { background: #222; color: #888; border: 1px solid #333; cursor: pointer; padding: 4px; }
+        pre { margin: 0; padding: 15px; overflow-x: auto; color: #ddd; }
+        
+        footer {
+            margin-top: 60px; padding: 25px 0; border-top: 1px solid var(--border);
+            display: flex; justify-content: center; gap: 40px;
+        }
+        .dev-link { text-decoration: none; color: var(--gray); font-size: 11px; text-transform: uppercase; text-align: center; }
+        .dev-link span { color: var(--text); display: block; font-weight: bold; }
+
+        #clear-chat {
+            background: transparent; border: 1px solid #333; color: #444;
+            padding: 8px; font-size: 9px; cursor: pointer; margin-top: 10px;
+            text-transform: uppercase; width: 100%;
+        }
+    </style>
+</head>
+<body>
+
+<div id="loader">
+    <div class="loader-content">DEEPSICK</div>
+</div>
+
+<div id="main-wrapper">
+    <div class="container">
+        <div class="field">
+            <label>API Access Key</label>
+            <input type="password" id="apiKey">
+        </div>
+        <div class="field">
+            <label>System Prompt Part 1</label>
+            <textarea id="topPrompt"></textarea>
+        </div>
+        <div class="field">
+            <label>System Prompt Part 2</label>
+            <textarea id="bottomPrompt"></textarea>
+        </div>
+        <button id="send" onclick="handleRequest()">Execute Request</button>
+        <button id="clear-chat" onclick="clearHistory()">Reset Memory</button>
+        <div id="status" style="font-size: 10px; color: #666; margin-top: 10px; text-align: right;">System: Ready</div>
+        <div id="output"></div>
+    </div>
+
+    <footer>
+        <a href="https://t.me/d1psick" target="_blank" class="dev-link">Telegram <span>d1psick</span></a>
+        <a href="https://github.com/d1psick" target="_blank" class="dev-link">Github <span>d1psick</span></a>
+        <a href="https://www.youtube.com/@Deepsick_official" target="_blank" class="dev-link">YouTube <span>Deepsick</span></a>
+    </footer>
+</div>
+
+<script>
+    let chatHistory = JSON.parse(localStorage.getItem('deep_history')) || [];
+
+    window.addEventListener('load', () => {
+        const loader = document.getElementById('loader');
+        const wrapper = document.getElementById('main-wrapper');
+
+        // Стартуем появление контента параллельно с затуханием текста
+        setTimeout(() => {
+            wrapper.style.display = 'block';
+            loader.classList.add('loader-hidden');
+            
+            setTimeout(() => {
+                wrapper.classList.add('content-visible');
+                if (chatHistory.length > 0) renderHistory();
+            }, 100);
+
+            // Полностью удаляем лоадер из DOM через секунду
+            setTimeout(() => loader.style.display = 'none', 1000);
+        }, 1200);
+    });
+
+    // Загрузка данных из памяти
+    document.getElementById('apiKey').value = localStorage.getItem('v7_key') || '';
+    document.getElementById('topPrompt').value = localStorage.getItem('v7_top') || '';
+    document.getElementById('bottomPrompt').value = localStorage.getItem('v7_bottom') || '';
+
+    function clearHistory() {
+        chatHistory = [];
+        localStorage.removeItem('deep_history');
+        document.getElementById('output').innerHTML = "";
+    }
+
+    function renderHistory() {
+        const out = document.getElementById('output');
+        out.innerHTML = "";
+        chatHistory.filter(m => m.role === 'assistant').reverse().forEach((msg, i, arr) => {
+            const div = document.createElement('div');
+            div.className = 'message-block show';
+            div.innerHTML = `<div class="user-tag">Node [${arr.length - i}]</div><div>${parseMarkdownCode(msg.content)}</div>`;
+            out.appendChild(div);
+        });
+    }
+
+    async function handleRequest() {
+        const key = document.getElementById('apiKey').value.trim();
+        const top = document.getElementById('topPrompt').value;
+        const bottom = document.getElementById('bottomPrompt').value;
+        const out = document.getElementById('output');
+        const stat = document.getElementById('status');
+
+        localStorage.setItem('v7_key', key);
+        localStorage.setItem('v7_top', top);
+        localStorage.setItem('v7_bottom', bottom);
+
+        const msgDiv = document.createElement('div');
+        msgDiv.className = 'message-block';
+        msgDiv.innerHTML = `<div class="user-tag">Generating...</div><div class="content">Syncing...</div>`;
+        out.prepend(msgDiv);
+        setTimeout(() => msgDiv.classList.add('show'), 50);
+
+        try {
+            const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                method: 'POST',
+                headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    model: "openrouter/auto",
+                    messages: [
+                        {role: "system", content: "Always provide code blocks."},
+                        ...chatHistory,
+                        {role: "user", content: top + "\n" + bottom}
+                    ]
+                })
+            });
+            const data = await response.json();
+            const content = data.choices[0].message.content;
+
+            chatHistory.push({role: "user", content: top + " " + bottom});
+            chatHistory.push({role: "assistant", content: content});
+            localStorage.setItem('deep_history', JSON.stringify(chatHistory));
+
+            msgDiv.querySelector('.content').innerHTML = parseMarkdownCode(content);
+            msgDiv.querySelector('.user-tag').textContent = `Response [${Math.floor(chatHistory.length/2)}]`;
+            stat.textContent = "Done.";
+        } catch (e) {
+            msgDiv.innerHTML = "Error: " + e.message;
+        }
+    }
+
+    function parseMarkdownCode(text) {
+        return text.split('```').map((part, i) => {
+            if (i % 2 === 0) return `<div>${part.replace(/\n/g, '<br>')}</div>`;
+            const lines = part.trim().split('\n');
+            const lang = lines[0];
+            const code = lines.slice(1).join('\n');
+            return `<div class="code-box"><div class="code-header"><span>${lang.toUpperCase()}</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div><pre><code>${code}</code></pre></div>`;
+        }).join('');
+    }
+
+    function copyCode(btn) {
+        const code = btn.parentElement.nextElementSibling.innerText;
+        navigator.clipboard.writeText(code).then(() => {
+            btn.textContent = "Copied";
+            setTimeout(() => btn.textContent = "Copy", 1000);
+        });
+    }
+</script>
+</body>
+</html>
